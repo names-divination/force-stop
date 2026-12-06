@@ -17,4 +17,5 @@ Shizuku (ADB mode) を利用して、ユーザーがインストールした一�
 
 ## Shizuku
 公式ドキュメント: https://github.com/RikkaApps/Shizuku-API
-***android端末によっては最新のShizukuに対応してねぇから気をつけろ***
+
+**android端末によっては最新のShizukuに対応してねぇから気をつけろ**
