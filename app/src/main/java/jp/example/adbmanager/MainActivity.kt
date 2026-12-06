@@ -92,7 +92,7 @@ class MainActivity : Activity() {
 
         packageInput = EditText(this).apply {
             hint = "パッケージ名（例: com.example.app）"
-            singleLine = true
+            editText.setSingleLine(true)
         }
         content.addView(packageInput)
 
