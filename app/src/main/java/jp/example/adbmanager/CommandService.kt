@@ -1,10 +1,11 @@
+
 package jp.example.adbmanager
 
 import android.os.Process
 
 /**
  * This service runs with Shizuku's shell identity (normally UID 2000 in ADB mode).
- * It intentionally permits actions only on third-party/user-installed packages.
+ * It permits force-stop requests for installed packages.
  */
 class CommandService : ICommandService.Stub() {
 
@@ -17,47 +18,66 @@ class CommandService : ICommandService.Stub() {
             return "ADBモード（UID 2000）で起動したShizukuが必要です。現在のUID: ${Process.myUid()}"
         }
 
-        val installed = runCommand("pm", "list", "packages", "-3")
+        // すべてのインストール済みパッケージを取得
+        val installed = runCommand("pm", "list", "packages")
+
         if (installed.exitCode != 0) {
             return "アプリ一覧を取得できませんでした。\n${installed.output}"
         }
 
-        val isUserApp = installed.output.lineSequence()
+        val isInstalled = installed.output.lineSequence()
             .map { it.trim().removePrefix("package:") }
             .any { it == packageName }
 
-        if (!isUserApp) {
-            return "対象外です。ユーザーがインストールしたアプリのみ操作できます。"
+        if (!isInstalled) {
+            return "エラー: 指定されたパッケージがインストールされていません。"
         }
 
-        val result = when (action) {
-            "enable" -> runCommand("pm", "enable", "--user", "0", packageName)
-            "force-stop" -> runCommand("am", "force-stop", "--user", "0", packageName)
-            else -> return "エラー: 未対応の操作です。"
+        // force-stop のみ対応
+        if (action != "force-stop") {
+            return "エラー: 未対応の操作です。force-stop のみ実行できます。"
         }
+
+        val result = runCommand(
+            "am",
+            "force-stop",
+            "--user",
+            "0",
+            packageName
+        )
 
         return buildString {
             append(if (result.exitCode == 0) "実行結果" else "実行エラー")
             append(" (exit=${result.exitCode})")
+
             if (result.output.isNotBlank()) {
                 append("\n")
                 append(result.output.trim())
             }
+
             if (result.exitCode == 0 && result.output.isBlank()) {
-                append("\nコマンドを送信しました。")
+                append("\n強制停止コマンドを送信しました。")
             }
         }
     }
 
-    private data class CommandResult(val exitCode: Int, val output: String)
+    private data class CommandResult(
+        val exitCode: Int,
+        val output: String
+    )
 
     private fun runCommand(vararg args: String): CommandResult {
         return try {
             val process = ProcessBuilder(*args)
                 .redirectErrorStream(true)
                 .start()
-            val output = process.inputStream.bufferedReader().use { it.readText() }
+
+            val output = process.inputStream.bufferedReader().use {
+                it.readText()
+            }
+
             val exitCode = process.waitFor()
+
             CommandResult(exitCode, output)
         } catch (e: Exception) {
             CommandResult(-1, e.message ?: e.javaClass.simpleName)
@@ -65,6 +85,7 @@ class CommandService : ICommandService.Stub() {
     }
 
     companion object {
-        private val PACKAGE_NAME = Regex("^[A-Za-z0-9_]+(\\.[A-Za-z0-9_]+)+$")
+        private val PACKAGE_NAME =
+            Regex("^[A-Za-z0-9_]+(\\.[A-Za-z0-9_]+)+$")
     }
 }
